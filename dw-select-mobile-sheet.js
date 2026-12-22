@@ -21,9 +21,8 @@ class DwSelectPlaceMarker extends HTMLElement {
 }
 customElements.get('dw-select-place-marker') || customElements.define('dw-select-place-marker', DwSelectPlaceMarker);
 
-// Moved out, a tap on the sheet or its overlay is no longer in its owner's path, so an owner that reacts to
-// an outside tap would see one. The sheet already stops `mousedown` the same way.
-const stopTapPropagation = (event) => event.stopPropagation();
+// Moved out, a tap on the sheet or its overlay is no longer in its owner's path, so an owner that reacts to an
+// outside tap on `window` would see one. The tap stops at `document`: its listeners (pull-to-refresh) still get it.
 const TAP_START_EVENTS = ['pointerdown', 'touchstart'];
 
 const composedParent = (node) => (node.parentNode instanceof ShadowRoot ? node.parentNode.host : node.parentNode);
@@ -102,9 +101,11 @@ const moveMobileSheet = (sheet) => {
     sheetMove.carriedProperties.push('z-index');
   }
   sheet._bodyMoves.push(sheetMove);
-  sheet._bodyMoves.forEach(({ element }) => {
-    TAP_START_EVENTS.forEach((type) => element.addEventListener(type, stopTapPropagation, { passive: true }));
-  });
+  sheet._stopTapAtDocument = (event) => {
+    const path = event.composedPath();
+    sheet._bodyMoves.some(({ element }) => path.includes(element)) && event.stopPropagation();
+  };
+  TAP_START_EVENTS.forEach((type) => document.addEventListener(type, sheet._stopTapAtDocument, { passive: true }));
   // Leaving its place disconnected the sheet, and that removed its outside-click and wheel listeners.
   sheet._addDialogKeyEventListeners();
 };
@@ -118,8 +119,8 @@ const returnMobileSheet = (sheet) => {
     return;
   }
   sheet._bodyMoves = null;
+  TAP_START_EVENTS.forEach((type) => document.removeEventListener(type, sheet._stopTapAtDocument));
   moves.forEach(({ element, marker, isOverlay, overlayStyle, carriedProperties }) => {
-    TAP_START_EVENTS.forEach((type) => element.removeEventListener(type, stopTapPropagation));
     marker.sheet = null;
     marker.parentNode ? marker.replaceWith(element) : element.remove();
     isOverlay && (overlayStyle === null ? element.removeAttribute('style') : element.setAttribute('style', overlayStyle));
