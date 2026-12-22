@@ -256,6 +256,13 @@ export class DwSelect extends DwFormElement(LitElement) {
       zIndex: { type: Number },
 
       /**
+       * Input property.
+       * This work only if `mobileMode` property is true.
+       * Element the opened sheet moves into, e.g. `document.body`. Not set: the sheet stays in place.
+       */
+      mobileAppendTo: { type: Object },
+
+      /**
        * The element that should be used to position the element
        */
       _positionTarget: { type: Object },
@@ -435,6 +442,7 @@ export class DwSelect extends DwFormElement(LitElement) {
         .positionTarget=${this._positionTarget}
         .noHeader=${this.noHeader}
         .mobileMode=${this.mobileMode}
+        .mobileAppendTo=${this.mobileAppendTo}
         .filterPlaceholder=${this.filterPlaceholder}
         .opened=${this.opened}
         .hAlign=${this.hAlign}
@@ -842,4 +850,4 @@ export class DwSelect extends DwFormElement(LitElement) {
   }
 }
 
-customElements.define('dw-select', DwSelect);
+customElements.define('dw-select', DwSelect);

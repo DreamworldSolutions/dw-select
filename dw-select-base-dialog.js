@@ -1,6 +1,6 @@
 import { css } from 'lit';
 import { LitElement } from '@dreamworld/pwa-helpers/lit-element.js';
-import { placeMobileSheet } from './dw-select-mobile-sheet.js';
+import { placeMobileSheet, stopWatchingPlace } from './dw-select-mobile-sheet.js';
 
 export class DwSelectBaseDialog extends LitElement {
   
@@ -50,6 +50,14 @@ export class DwSelectBaseDialog extends LitElement {
       alwaysFullScreenInMobile: Boolean,
 
       /**
+       * Input property. Works only when `mobileMode` is true.
+       * Element the opened sheet and its owner's `#overlay` move into, e.g. `document.body`; back in place on close.
+       * Use it when the sheet sits in a scrolling box: iOS cuts a `position: fixed` element to its scrolling ancestor.
+       * Not set (default): the sheet stays in place.
+       */
+      mobileAppendTo: Object,
+
+      /**
        * True when dialog height is equal to viewport.
        */
       _fullHeight: {
@@ -68,14 +76,21 @@ export class DwSelectBaseDialog extends LitElement {
     this.hAlign = 'left';
     this.vAlign = 'top';
   }
+  connectedCallback() {
+    super.connectedCallback();
+    // Put back with its owner (a cached template) while still open: move it out again. A move of our own is watched.
+    this.opened && !this._placeObserver && placeMobileSheet(this);
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeDialogKeyEventListeners();
+    // A move reconnects it at once; removed for good (with its owner), stop watching its place.
+    queueMicrotask(() => !this.isConnected && stopWatchingPlace(this));
   }
 
   willUpdate(changedProps) {
-    // In mobile mode the sheet opens in `document.body`: iOS cuts a fixed element to its scrolling ancestor.
-    if (changedProps.has('opened') || changedProps.has('mobileMode')) {
+    if (changedProps.has('opened') || changedProps.has('mobileMode') || changedProps.has('mobileAppendTo')) {
       placeMobileSheet(this);
     }
     super.willUpdate && super.willUpdate(changedProps);

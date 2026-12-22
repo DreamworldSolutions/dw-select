@@ -632,7 +632,9 @@ export class DwSelectDialog extends DwSelectBaseDialog {
   connectedCallback() {
     super.connectedCallback();
     const throttleTimeout = this.singleSelect ? 500 : 0; // When signle select, prevents another click for 1 second.
-    this._itemClicked = throttle(this._itemClicked.bind(this), throttleTimeout, { trailing: false });
+    // Throttle the original handler: the sheet reconnects on every mobile move, and wrapping the wrapper nests them.
+    this.__unthrottledItemClicked = this.__unthrottledItemClicked || this._itemClicked.bind(this);
+    this._itemClicked = throttle(this.__unthrottledItemClicked, throttleTimeout, { trailing: false });
 
     if(!this.opened) {
       return;

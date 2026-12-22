@@ -1,7 +1,7 @@
 /**
- * Opens a mobile-mode select dialog (a bottom sheet) in `document.body` and puts it back in its place when it closes.
- * iOS WebKit cuts a `position: fixed` element to the scrolling box it sits in, so a sheet opened from a scrolling list
- * lost its bottom rows behind whatever was below that box.
+ * Opens a mobile-mode select dialog (a bottom sheet) in its `mobileAppendTo` (e.g. `document.body`) and puts it back in
+ * its place when it closes. iOS WebKit cuts a `position: fixed` element to the scrolling box it sits in, so a sheet
+ * opened from a scrolling list lost its bottom rows behind whatever was below that box.
  */
 
 /**
@@ -21,7 +21,7 @@ class DwSelectPlaceMarker extends HTMLElement {
 }
 customElements.get('dw-select-place-marker') || customElements.define('dw-select-place-marker', DwSelectPlaceMarker);
 
-// Out in `document.body`, a tap on the sheet or its overlay is no longer in its owner's path, so an owner that reacts to
+// Moved out, a tap on the sheet or its overlay is no longer in its owner's path, so an owner that reacts to
 // an outside tap would see one. The sheet already stops `mousedown` the same way.
 const stopTapPropagation = (event) => event.stopPropagation();
 const TAP_START_EVENTS = ['pointerdown', 'touchstart'];
@@ -29,7 +29,7 @@ const TAP_START_EVENTS = ['pointerdown', 'touchstart'];
 const composedParent = (node) => (node.parentNode instanceof ShadowRoot ? node.parentNode.host : node.parentNode);
 
 /**
- * @returns {Number} The highest z-index around the sheet's place: in `document.body` the sheet must still be above it.
+ * @returns {Number} The highest z-index around the sheet's place: moved out, the sheet must still be above it.
  */
 const placeZIndex = (node) => {
   let zIndex = 0;
@@ -40,36 +40,38 @@ const placeZIndex = (node) => {
 };
 
 /**
- * @returns {Element} The nearest element around the sheet's place with a size: it turns 0 when the place is hidden.
+ * @returns {Element} The element to watch for the sheet's place: the nearest ancestor that is hidden (`display: none`),
+ * or else the nearest one with a size, which turns 0 when the place gets hidden.
  */
 const placeBox = (node) => {
-  let ancestor = composedParent(node);
-  while (ancestor instanceof Element && ancestor !== document.body && !(ancestor.offsetWidth && ancestor.offsetHeight)) {
-    ancestor = composedParent(ancestor);
+  for (let ancestor = composedParent(node); ancestor instanceof Element && ancestor !== document.body; ancestor = composedParent(ancestor)) {
+    if (getComputedStyle(ancestor).display === 'none' || (ancestor.offsetWidth && ancestor.offsetHeight)) {
+      return ancestor;
+    }
   }
-  return ancestor instanceof Element ? ancestor : document.body;
+  return document.body;
 };
 
 const isPlaceHidden = (box) => !box.getClientRects().length;
 
-const moveToBody = (element, sheet) => {
+const moveOut = (element, sheet) => {
   const marker = document.createElement('dw-select-place-marker');
   marker.hidden = true;
   marker.sheet = sheet;
   element.before(marker);
-  document.body.appendChild(element);
+  sheet.mobileAppendTo.appendChild(element);
   return { element, marker };
 };
 
 /**
- * Moves the sheet to `document.body` with the CSS custom properties its place gave it, which a rule in the owner's
- * shadow root set and `document.body` does not.
+ * Moves the sheet out with the CSS custom properties its place gave it, which a rule in the owner's shadow root set
+ * and its new place does not.
  */
-const moveSheetToBody = (sheet) => {
+const moveSheetOut = (sheet) => {
   const placeStyle = getComputedStyle(sheet);
   const placeProperties = [...placeStyle].filter((name) => name.startsWith('--'))
     .map((name) => [name, placeStyle.getPropertyValue(name)]);
-  const move = moveToBody(sheet, sheet);
+  const move = moveOut(sheet, sheet);
   const bodyStyle = getComputedStyle(sheet);
   const lostProperties = placeProperties.filter(([name, value]) => bodyStyle.getPropertyValue(name) !== value);
   lostProperties.forEach(([name, value]) => sheet.style.setProperty(name, value));
@@ -79,7 +81,7 @@ const moveSheetToBody = (sheet) => {
 
 /**
  * Moves an open sheet and the overlay of its owner (`#overlay` in the same shadow root, as `dw-select` renders) to
- * `document.body`.
+ * its `mobileAppendTo`.
  */
 const moveMobileSheet = (sheet) => {
   const sheetZIndex = parseInt(getComputedStyle(sheet).zIndex, 10) || 0;
@@ -92,9 +94,9 @@ const moveMobileSheet = (sheet) => {
     const overlayStyle = overlay.getAttribute('style');
     const { backgroundColor } = getComputedStyle(overlay);
     overlay.setAttribute('style', `position: fixed; inset: 0; z-index: ${zIndex}; background-color: ${backgroundColor};`);
-    sheet._bodyMoves.push({ ...moveToBody(overlay, sheet), isOverlay: true, overlayStyle });
+    sheet._bodyMoves.push({ ...moveOut(overlay, sheet), isOverlay: true, overlayStyle });
   }
-  const sheetMove = moveSheetToBody(sheet);
+  const sheetMove = moveSheetOut(sheet);
   if (zIndex !== sheetZIndex) {
     sheet.style.zIndex = zIndex;
     sheetMove.carriedProperties.push('z-index');
@@ -133,7 +135,7 @@ const watchPlace = (sheet) => {
   sheet._placeObserver = new ResizeObserver(() => {
     if (isPlaceHidden(box)) {
       returnMobileSheet(sheet);
-    } else if (!sheet._bodyMoves && sheet.opened && sheet.mobileMode) {
+    } else if (!sheet._bodyMoves && shouldMoveOut(sheet)) {
       moveMobileSheet(sheet);
     }
   });
@@ -141,23 +143,25 @@ const watchPlace = (sheet) => {
   sheet._placeObserver.observe(box);
 };
 
-const stopWatchingPlace = (sheet) => {
+const shouldMoveOut = (sheet) => !!(sheet.opened && sheet.mobileMode && sheet.mobileAppendTo);
+
+export const stopWatchingPlace = (sheet) => {
   sheet._placeObserver && sheet._placeObserver.disconnect();
   sheet._placeObserver = null;
 };
 
 /**
- * Puts an open mobile-mode sheet and its overlay in `document.body`, and a closed one back in its place.
+ * Puts an open mobile-mode sheet and its overlay in its `mobileAppendTo`, and a closed one back in its place.
  * @param {Element} sheet - A `DwSelectBaseDialog`
  */
 export const placeMobileSheet = (sheet) => {
-  if (sheet.opened && sheet.mobileMode) {
+  if (shouldMoveOut(sheet)) {
     sheet._placeObserver || watchPlace(sheet);
     return;
   }
   stopWatchingPlace(sheet);
   const isOut = !!sheet._bodyMoves;
   returnMobileSheet(sheet);
-  // Switched out of mobile mode while open: the return disconnected it and removed its listeners.
+  // Out of mobile mode, or no `mobileAppendTo` any more, while open: the return disconnected it and removed its listeners.
   isOut && sheet.opened && sheet._addDialogKeyEventListeners();
 };
