@@ -1,5 +1,6 @@
 import { css } from 'lit';
 import { LitElement } from '@dreamworld/pwa-helpers/lit-element.js';
+import { placeMobileSheet } from './dw-select-mobile-sheet.js';
 
 export class DwSelectBaseDialog extends LitElement {
   
@@ -70,6 +71,14 @@ export class DwSelectBaseDialog extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeDialogKeyEventListeners();
+  }
+
+  willUpdate(changedProps) {
+    // In mobile mode the sheet opens in `document.body`: iOS cuts a fixed element to its scrolling ancestor.
+    if (changedProps.has('opened') || changedProps.has('mobileMode')) {
+      placeMobileSheet(this);
+    }
+    super.willUpdate && super.willUpdate(changedProps);
   }
 
   refit() {
