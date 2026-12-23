@@ -79,7 +79,8 @@ export class DwSelectBaseDialog extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     // Put back with its owner (a cached template) while still open: move it out again. A move of our own is watched.
-    this.opened && !this._placeObserver && placeMobileSheet(this);
+    // Not at once: a move here connects it again before a subclass's connectedCallback ends, which then binds twice.
+    queueMicrotask(() => this.isConnected && this.opened && !this._placeObserver && placeMobileSheet(this));
   }
 
   disconnectedCallback() {
